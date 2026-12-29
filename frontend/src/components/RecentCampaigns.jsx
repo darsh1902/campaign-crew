@@ -4,7 +4,7 @@ import { VERDICTS } from '../data/verdicts.js'
 import { deleteCampaign, listCampaigns } from '../services/api.js'
 import Button from './Button.jsx'
 
-// The live site has no accounts, so the backend refuses to delete there.
+// The backend refuses to delete on the live site.
 const CAN_DELETE = import.meta.env.DEV
 
 const SMALL = 'px-4 py-2 text-sm'
@@ -42,6 +42,11 @@ function CampaignRow({ campaign, canOpen, onOpen, onDeleted }) {
           {formatDate(campaign.created_at)}
           {verdict && `, ${VERDICTS[verdict].label.toLowerCase()} (${score}/100)`}
         </p>
+        {campaign.expires_at && (
+          <p className="text-sm text-muted">
+            Will be deleted {formatDate(campaign.expires_at)}
+          </p>
+        )}
         {error && (
           <p role="alert" className="mt-1 text-sm text-danger">
             {error}
@@ -113,11 +118,12 @@ export default function RecentCampaigns({ isRunning, onOpen }) {
   return (
     <section className="flex flex-col rounded-2xl border border-ink/15 bg-paper p-6 lg:col-span-2">
       <h2 className="font-serif text-2xl font-medium">Recent campaigns</h2>
-      {!CAN_DELETE && (
-        <p className="mt-1 text-sm text-muted">
-          This is a public demo. Everyone can see the campaigns made here.
-        </p>
-      )}
+      <p className="mt-1 text-sm text-muted">
+        Other visitors can’t see these. They open only in this browser, until
+        you clear its cookies.
+        {campaigns?.some((campaign) => campaign.expires_at) &&
+          ' Copy or download what you want to keep.'}
+      </p>
 
       {error && (
         <p role="alert" className="mt-4">

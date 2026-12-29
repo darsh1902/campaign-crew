@@ -14,5 +14,6 @@ def test_database(monkeypatch):
     monkeypatch.setattr(db, "engine", engine)
     # Settings in your own .env must not change the tests.
     monkeypatch.delenv("DAILY_CAMPAIGN_LIMIT", raising=False)
+    monkeypatch.delenv("CAMPAIGN_LIFETIME_HOURS", raising=False)
     monkeypatch.setattr(db, "IS_SQLITE", True)
     db.create_tables()

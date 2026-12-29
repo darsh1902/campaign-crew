@@ -29,17 +29,12 @@ BRIEF = CampaignBrief(
 STRATEGY = MarketingStrategy.model_validate(
     {
         "campaign_objective": "Objective",
-        "audience_analysis": {
-            "summary": "Summary",
-            "needs": ["Need"],
-            "pain_points": ["Pain"],
-        },
+        "audience_analysis": {"summary": "Summary"},
         "unique_value_proposition": "Value",
         "brand_positioning": "Positioning",
         "key_messages": ["One", "Two", "Three"],
         "recommended_channels": [{"channel": "LinkedIn", "reason": "Reason"}],
-        "marketing_strategy": {"summary": "Plan", "steps": ["1", "2", "3"]},
-        "assumptions": [],
+        "marketing_strategy": {"steps": ["1", "2", "3"]},
     }
 )
 
@@ -55,6 +50,19 @@ def test_strategist_sends_the_brief_and_returns_the_strategy(monkeypatch):
     assert "Test Mug" in sent["user_input"]
     assert "LinkedIn" in sent["user_input"]
     assert sent["output_model"] is MarketingStrategy
+
+
+@pytest.mark.parametrize(
+    "too_long",
+    [
+        {"key_messages": ["1", "2", "3", "4"]},
+        {"marketing_strategy": {"steps": ["1", "2", "3", "4"]}},
+        {"recommended_channels": [{"channel": "X", "reason": "Reason"}] * 4},
+    ],
+)
+def test_a_strategy_must_stay_short_enough_for_one_card(too_long):
+    with pytest.raises(ValidationError):
+        MarketingStrategy.model_validate({**STRATEGY.model_dump(), **too_long})
 
 
 def test_strategist_does_not_see_competitor_details(monkeypatch):
@@ -103,14 +111,10 @@ def make_findings(name="RivalCup", quote="costs $40", url=""):
                 {
                     "name": name,
                     "summary": "Summary",
-                    "positioning": "Positioning",
                     "strengths": [],
                     "weaknesses": rival,
                 }
             ],
-            "positioning_comparison": "Comparison",
-            "optimistic_view": {"summary": "Hopeful", "points": ours},
-            "pessimistic_view": {"summary": "Worried", "points": rival},
             "balanced_takeaway": "Takeaway",
             "differentiation_opportunities": ours,
             "information_gaps": [],
@@ -202,14 +206,29 @@ def test_nothing_to_analyse_means_no_analysis_call(fake_web, fake_analysis):
 
 
 def test_claims_with_made_up_quotes_are_removed(fake_web, fake_analysis):
-    fake_analysis.return_value = make_findings(quote="has 2 million customers")
+    findings = make_findings(quote="has 2 million customers")
+    made_up = findings.competitors[0].weaknesses[0]
+    findings.differentiation_opportunities.append(made_up)
+    fake_analysis.return_value = findings
 
     result = competitor.run_competitor(BRIEF, STRATEGY)
 
     assert result.removed_claims == 2
     assert result.findings.competitors[0].weaknesses == []
-    assert result.findings.pessimistic_view.points == []
-    assert len(result.findings.optimistic_view.points) == 1
+    assert len(result.findings.differentiation_opportunities) == 1
+
+
+@pytest.mark.parametrize(
+    ("field", "limit"),
+    [("competitors", 3), ("differentiation_opportunities", 2), ("information_gaps", 1)],
+)
+def test_an_analysis_must_stay_short_enough_for_one_card(field, limit):
+    data = make_findings().model_dump()
+    item = "Gap" if field == "information_gaps" else data[field][0]
+
+    CompetitorFindings.model_validate({**data, field: [item] * limit})
+    with pytest.raises(ValidationError):
+        CompetitorFindings.model_validate({**data, field: [item] * (limit + 1)})
 
 
 @pytest.mark.parametrize("quote", ["coffee warm", "cost $55"])
@@ -341,8 +360,8 @@ def test_hashtags_are_cleaned(fake_writer):
     assert result.captions[0].hashtags == ["#coffee", "#trainlife", "#mug"]
 
 
-@pytest.mark.parametrize("captions", [2, 6])
-def test_a_post_needs_three_to_five_captions(captions):
+@pytest.mark.parametrize("captions", [2, 4])
+def test_a_post_needs_exactly_three_captions(captions):
     with pytest.raises(ValidationError):
         make_post(captions=captions)
 

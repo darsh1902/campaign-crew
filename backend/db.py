@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from sqlalchemy import JSON, Column, Engine, LargeBinary, func
+from sqlalchemy import JSON, Column, Engine, LargeBinary, delete, func, inspect, text
 from sqlmodel import Field, Session, SQLModel, create_engine, select
 
 from schemas.campaign import CampaignBrief, CampaignResult, CampaignSummary
@@ -24,6 +24,9 @@ DATABASE_URL = (
     or f"sqlite:///{BACKEND_FOLDER / 'campaigns.db'}"
 )
 IS_SQLITE = DATABASE_URL.startswith("sqlite")
+
+LIMIT_PERIOD = timedelta(days=1)  # The daily limit counts the last 24 hours.
+ONLINE_LIFETIME_HOURS = 24
 
 
 def connect(url: str) -> Engine:
@@ -48,6 +51,9 @@ class SavedCampaign(SQLModel, table=True):
     """One row for each campaign."""
 
     id: str = Field(default_factory=lambda: uuid.uuid4().hex, primary_key=True)
+    # Who made it. Empty for campaigns from before owners were added: nobody
+    # can open those, but they are not deleted.
+    owner_id: str | None = Field(default=None, index=True)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(UTC), index=True
     )
@@ -74,6 +80,63 @@ class CampaignStart(SQLModel, table=True):
 
 def create_tables() -> None:
     SQLModel.metadata.create_all(engine)
+    _add_owner_column()
+
+
+def _add_owner_column() -> None:
+    """Update a database that was made before campaigns had owners.
+
+    create_all() makes missing tables, but never changes one that exists.
+    """
+    table = SavedCampaign.__tablename__
+    if "owner_id" in {column["name"] for column in inspect(engine).get_columns(table)}:
+        return
+    # Two online servers can start together. PostgreSQL then needs this check.
+    if_missing = "" if engine.dialect.name == "sqlite" else "IF NOT EXISTS "
+    with engine.begin() as connection:
+        connection.execute(
+            text(f"ALTER TABLE {table} ADD COLUMN {if_missing}owner_id VARCHAR")
+        )
+        connection.execute(
+            text(
+                f"CREATE INDEX IF NOT EXISTS ix_{table}_owner_id "
+                f"ON {table} (owner_id)"
+            )
+        )
+
+
+def campaign_lifetime() -> timedelta | None:
+    """How long a campaign is kept. None means forever, as on your computer."""
+    default = 0 if IS_SQLITE else ONLINE_LIFETIME_HOURS
+    hours = float(os.getenv("CAMPAIGN_LIFETIME_HOURS", "").strip() or default)
+    return timedelta(hours=hours) if hours > 0 else None
+
+
+def _is_current() -> list[Any]:
+    """The database conditions that leave out expired campaigns."""
+    lifetime = campaign_lifetime()
+    if lifetime is None:
+        return []
+    return [SavedCampaign.created_at > datetime.now(UTC) - lifetime]
+
+
+def delete_expired() -> None:
+    """Permanently delete what is too old, to keep the database small.
+
+    Vercel has no timer that is always running, so this is called when somebody
+    visits. Until then _is_current() already hides expired campaigns.
+    """
+    now = datetime.now(UTC)
+    lifetime = campaign_lifetime()
+    with Session(engine) as session:
+        if lifetime is not None:
+            session.exec(
+                delete(SavedCampaign).where(SavedCampaign.created_at <= now - lifetime)
+            )
+        session.exec(
+            delete(CampaignStart).where(CampaignStart.started_at <= now - LIMIT_PERIOD)
+        )
+        session.commit()
 
 
 def try_to_start(daily_limit: int) -> bool:
@@ -84,7 +147,7 @@ def try_to_start(daily_limit: int) -> bool:
         session.add(start)
         session.commit()
 
-        a_day_ago = datetime.now(UTC) - timedelta(days=1)
+        a_day_ago = datetime.now(UTC) - LIMIT_PERIOD
         used = session.exec(
             select(func.count())
             .select_from(CampaignStart)
@@ -97,9 +160,10 @@ def try_to_start(daily_limit: int) -> bool:
         return False
 
 
-def save_campaign(brief: CampaignBrief, result: CampaignResult) -> str:
+def save_campaign(brief: CampaignBrief, result: CampaignResult, owner_id: str) -> str:
     """Save a finished campaign and return its ID."""
     campaign = SavedCampaign(
+        owner_id=owner_id,
         product_name=brief.product_name,
         score=result.review.overall_score if result.review else None,
         verdict=result.review.verdict if result.review else None,
@@ -113,8 +177,8 @@ def save_campaign(brief: CampaignBrief, result: CampaignResult) -> str:
         return campaign.id
 
 
-def list_campaigns(limit: int = 50) -> list[CampaignSummary]:
-    """The newest campaigns, without their content."""
+def list_campaigns(owner_id: str, limit: int = 50) -> list[CampaignSummary]:
+    """This owner's newest campaigns, without their content."""
     query = (
         select(
             SavedCampaign.id,
@@ -123,9 +187,11 @@ def list_campaigns(limit: int = 50) -> list[CampaignSummary]:
             SavedCampaign.score,
             SavedCampaign.verdict,
         )
+        .where(SavedCampaign.owner_id == owner_id, *_is_current())
         .order_by(SavedCampaign.created_at.desc())
         .limit(limit)
     )
+    lifetime = campaign_lifetime()
     with Session(engine) as session:
         return [
             CampaignSummary(
@@ -134,14 +200,28 @@ def list_campaigns(limit: int = 50) -> list[CampaignSummary]:
                 product_name=row.product_name,
                 score=row.score,
                 verdict=row.verdict,
+                expires_at=row.created_at + lifetime if lifetime else None,
             )
             for row in session.exec(query)
         ]
 
 
-def get_campaign(campaign_id: str) -> SavedCampaign | None:
+def get_campaign(campaign_id: str, owner_id: str) -> SavedCampaign | None:
+    """None if it does not exist, has expired or belongs to someone else."""
     with Session(engine) as session:
-        return session.get(SavedCampaign, campaign_id)
+        return _find_own(session, campaign_id, owner_id)
+
+
+def _find_own(
+    session: Session, campaign_id: str, owner_id: str
+) -> SavedCampaign | None:
+    return session.exec(
+        select(SavedCampaign).where(
+            SavedCampaign.id == campaign_id,
+            SavedCampaign.owner_id == owner_id,
+            *_is_current(),
+        )
+    ).first()
 
 
 def save_image(campaign_id: str, image: bytes) -> None:
@@ -154,10 +234,10 @@ def save_image(campaign_id: str, image: bytes) -> None:
             session.commit()
 
 
-def delete_campaign(campaign_id: str) -> bool:
-    """Returns False if there is no such campaign."""
+def delete_campaign(campaign_id: str, owner_id: str) -> bool:
+    """Returns False if this owner has no such campaign."""
     with Session(engine) as session:
-        campaign = session.get(SavedCampaign, campaign_id)
+        campaign = _find_own(session, campaign_id, owner_id)
         if not campaign:
             return False
         session.delete(campaign)

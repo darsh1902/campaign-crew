@@ -5,6 +5,7 @@ from unittest.mock import Mock
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 import graph
 from agents import competitor, content_creator, marketing_analyst, strategist
@@ -46,7 +47,6 @@ def make_review_answer(rating="met", requests=(), outcomes=(), weaknesses=(), **
             "strengths": ["Strength"],
             "weaknesses": list(weaknesses),
             "missing_information": [],
-            "recommendations": [],
             "revision_requests": [
                 {"target_agent": agent, "reason": "Weak", "instruction": "Fix it"}
                 for agent in requests
@@ -130,7 +130,12 @@ def test_a_review_that_judges_nothing_is_an_error(fake_reviewer):
 def test_verdict_follows_the_score_and_serious_problems(
     fake_reviewer, rating, severity, verdict
 ):
-    weakness = {"problem": "Problem", "quote": "Hook", "severity": severity}
+    weakness = {
+        "problem": "Problem",
+        "fix": "Fix",
+        "quote": "Hook",
+        "severity": severity,
+    }
     fake_reviewer.return_value = make_review_answer(rating, weaknesses=[weakness])
 
     assert review().verdict == verdict
@@ -139,9 +144,12 @@ def test_verdict_follows_the_score_and_serious_problems(
 def test_weaknesses_with_made_up_quotes_are_removed(fake_reviewer):
     fake_reviewer.return_value = make_review_answer(
         weaknesses=[
-            {"problem": "Invented", "quote": "never written", "severity": "high"},
-            {"problem": "Real", "quote": "Short version", "severity": "low"},
-            {"problem": "Missing", "quote": "", "severity": "low"},
+            {"problem": problem, "fix": "Fix", "quote": quote, "severity": severity}
+            for problem, quote, severity in [
+                ("Invented", "never written", "high"),
+                ("Real", "Short version", "low"),
+                ("Missing", "", "low"),
+            ]
         ]
     )
 
@@ -150,6 +158,20 @@ def test_weaknesses_with_made_up_quotes_are_removed(fake_reviewer):
     assert [item.problem for item in result.weaknesses] == ["Real", "Missing"]
     assert result.removed_claims == 1
     assert result.verdict == "ready"
+
+
+@pytest.mark.parametrize(
+    ("field", "limit"),
+    [("strengths", 2), ("weaknesses", 3), ("missing_information", 1)],
+)
+def test_a_review_must_stay_short_enough_for_one_card(field, limit):
+    data = make_review_answer().model_dump()
+    weakness = {"problem": "P", "fix": "F", "quote": "", "severity": "low"}
+    item = weakness if field == "weaknesses" else "Text"
+
+    ReviewFindings.model_validate({**data, field: [item] * limit})
+    with pytest.raises(ValidationError):
+        ReviewFindings.model_validate({**data, field: [item] * (limit + 1)})
 
 
 # --- Revising each agent's work ---

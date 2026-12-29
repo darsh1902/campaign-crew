@@ -27,6 +27,7 @@ app = FastAPI(title="Campaign Crew API", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=True,  # Lets the browser send the visitor cookie.
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Content-Type"],
 )

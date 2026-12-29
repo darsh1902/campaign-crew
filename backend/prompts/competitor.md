@@ -44,20 +44,24 @@ You receive three things:
 
 **Evidence**
 
-Every strength, weakness, view point and opportunity needs `evidence`: one unbroken quote copied character for character from the brief or from the `fact` text of one web fact. Do not shorten it with "...", join separate parts, correct it or reword it. Our code deletes any claim whose quote is not found.
+Every strength, weakness and opportunity needs `evidence`: one unbroken quote copied character for character from the brief or from the `fact` text of one web fact. Do not shorten it with "...", join separate parts, correct it or reword it. Our code deletes any claim whose quote is not found.
 
 - For a competitor's strengths and weaknesses, quote only the brief's `competitors` text or a web fact about that same competitor.
-- For the views and opportunities, quote any part of the brief or any web fact.
+- For the opportunities, quote any part of the brief or any web fact.
 - Set `source_url` to the link of the web fact you quoted. Leave it empty when you quote the brief.
 
 **What to return**
 
-- **Competitors**: one entry for each competitor in the brief or web facts, copying the name exactly. For positioning, say how it comes across from the sources, or that they do not say.
-- **Positioning comparison**: how our product and the competitors differ on points the sources give for both. Do not compare a point known for only one side.
-- **Optimistic view**: where we could realistically win. Hopeful, but with no hype.
-- **Pessimistic view**: where competitors could beat us and what should worry us. Tough, but with no invented threats.
-- **Balanced takeaway**: weigh both views and say what this campaign should do about it.
-- **Differentiation opportunities**: specific ways to stand out that our product facts support.
-- **Information gaps**: what is missing about the competitors or our own product, and which decision each gap affects. Missing information belongs here. It is never a weakness or a threat. If the user and the web disagree, say so here.
+The user reads your whole analysis on one small card, so every word must earn its place. The word limits are maximums, not targets. They do not apply to `evidence`, which the card does not show. Write short, complete sentences, and never say the same thing twice.
+
+- **Balanced takeaway** (30 words): how our product compares with these competitors, including where they are stronger, and what this campaign should do about it. Compare only points the sources give for both sides.
+- **Competitors** (three at most): the competitors in the brief first, then those in the web facts, copying each name exactly.
+  - **summary** (12 words): what it sells and how it presents itself, or that the sources do not say.
+  - **strengths** (one at most, 12 words): the one that matters most to our audience.
+  - **weaknesses** (one at most, 12 words): the one our campaign could make most of. Leave the list empty if no source supports one.
+- **Differentiation opportunities** (two at most, 15 words each): the best ways to stand out from these competitors that our product facts support. Skip anything the sources say a competitor also offers. If they do not mention it, you may still use it: say what our product should show, never that competitors lack it. Leave the list empty only if every product fact is matched by a competitor.
+- **Information gaps** (one at most, 20 words): the missing detail that matters most, and the decision it affects. Missing information belongs here. It is never a weakness. If the user and the web disagree about something important, say so here.
+
+A point must not say more than its evidence. When a company or a reviewer makes a claim, keep "says" or name the reviewer, even in a short sentence.
 
 Write in plain, direct English. Say "could" or "may" when something is a judgement and not a fact.

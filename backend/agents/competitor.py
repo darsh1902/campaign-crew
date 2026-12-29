@@ -183,9 +183,6 @@ def _remove_unproven_claims(
         known.append(competitor)
     checked.competitors = known
 
-    for view in (checked.optimistic_view, checked.pessimistic_view):
-        view.points = keep_proven(view.points, whole_brief, web_facts)
-
     checked.differentiation_opportunities = keep_proven(
         checked.differentiation_opportunities, whole_brief, web_facts
     )

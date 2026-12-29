@@ -13,6 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 import db
 from agents.content_creator import create_post_image
+from api.visitor import VisitorId, owner_of, remember
 from graph import run_campaign
 from llm import LLMError
 from schemas.campaign import (
@@ -47,7 +48,7 @@ def get_health() -> HealthResponse:
 
 
 @router.post("/campaigns/generate")
-def generate_campaign(brief: CampaignBrief) -> StreamingResponse:
+def generate_campaign(brief: CampaignBrief, visitor_id: VisitorId) -> StreamingResponse:
     """Run the four agents. Sends one line of JSON each time something happens.
 
     {"type": "progress", "agent": "strategist", "round": 0}
@@ -56,6 +57,7 @@ def generate_campaign(brief: CampaignBrief) -> StreamingResponse:
 
     Round 0 is the first run. Rounds 1 and 2 are revisions.
     """
+    _clean_up()
     limit = int(os.getenv("DAILY_CAMPAIGN_LIMIT", "").strip() or DEFAULT_DAILY_LIMIT)
     if not db.try_to_start(limit):
         raise HTTPException(
@@ -63,15 +65,27 @@ def generate_campaign(brief: CampaignBrief) -> StreamingResponse:
             detail=f"The limit of {limit} campaigns in 24 hours has been reached. "
             "Please try again later.",
         )
-    return StreamingResponse(_events(brief), media_type="application/x-ndjson")
+    response = StreamingResponse(
+        _events(brief, owner_of(visitor_id)), media_type="application/x-ndjson"
+    )
+    remember(response, visitor_id)
+    return response
 
 
-def _events(brief: CampaignBrief) -> Iterator[str]:
+def _clean_up() -> None:
+    """Failing to delete old campaigns must not stop the visitor."""
+    try:
+        db.delete_expired()
+    except SQLAlchemyError:
+        logger.exception("Expired campaigns could not be deleted")
+
+
+def _events(brief: CampaignBrief, owner_id: str) -> Iterator[str]:
     # The reply has already started, so errors are sent as a line too.
     try:
         for update in run_campaign(brief):
             if isinstance(update, CampaignResult):
-                campaign_id = _save(brief, update)
+                campaign_id = _save(brief, update, owner_id)
                 yield _line(
                     type="result", id=campaign_id, campaign=update.model_dump()
                 )
@@ -84,10 +98,10 @@ def _events(brief: CampaignBrief) -> Iterator[str]:
         yield _line(type="error", message="Something went wrong. Please try again.")
 
 
-def _save(brief: CampaignBrief, result: CampaignResult) -> str | None:
+def _save(brief: CampaignBrief, result: CampaignResult, owner_id: str) -> str | None:
     """A database problem must not hide a campaign that is already paid for."""
     try:
-        return db.save_campaign(brief, result)
+        return db.save_campaign(brief, result, owner_id)
     except SQLAlchemyError:
         logger.exception("The campaign could not be saved")
         result.notice = f"{result.notice} {NOT_SAVED}".strip()
@@ -99,14 +113,20 @@ def _line(**event: Any) -> str:
 
 
 @router.get("/campaigns")
-def list_campaigns() -> list[CampaignSummary]:
-    """The saved campaigns, newest first."""
-    return db.list_campaigns()
+def list_campaigns(response: Response, visitor_id: VisitorId) -> list[CampaignSummary]:
+    """This visitor's saved campaigns, newest first."""
+    _clean_up()
+    remember(response, visitor_id)
+    response.headers["Cache-Control"] = "private, no-store"
+    return db.list_campaigns(owner_of(visitor_id))
 
 
 @router.get("/campaigns/{campaign_id}")
-def open_campaign(campaign_id: str) -> CampaignDetails:
-    saved = _find(campaign_id)
+def open_campaign(
+    campaign_id: str, response: Response, visitor_id: VisitorId
+) -> CampaignDetails:
+    response.headers["Cache-Control"] = "private, no-store"
+    saved = _find(campaign_id, visitor_id)
     return CampaignDetails(
         id=saved.id,
         brief=saved.brief,
@@ -116,29 +136,33 @@ def open_campaign(campaign_id: str) -> CampaignDetails:
 
 
 @router.delete("/campaigns/{campaign_id}", status_code=204)
-def delete_campaign(campaign_id: str) -> None:
+def delete_campaign(campaign_id: str, visitor_id: VisitorId) -> None:
     """Delete a campaign and its image. This cannot be undone."""
-    # Online there are no accounts, so anyone could delete other people's work.
+    # The public demo keeps everything, so a wrong click cannot lose work.
     if not db.IS_SQLITE:
         raise HTTPException(
             status_code=403, detail="Campaigns cannot be deleted on the live site."
         )
-    if not db.delete_campaign(campaign_id):
+    if not db.delete_campaign(campaign_id, owner_of(visitor_id)):
         raise HTTPException(status_code=404, detail=NOT_FOUND)
 
 
 @router.get("/campaigns/{campaign_id}/image", response_class=Response)
-def get_image(campaign_id: str) -> Response:
-    saved = _find(campaign_id)
+def get_image(campaign_id: str, visitor_id: VisitorId) -> Response:
+    saved = _find(campaign_id, visitor_id)
     if saved.image is None:
         raise HTTPException(status_code=404, detail="This campaign has no image yet.")
-    return Response(content=saved.image, media_type="image/jpeg")
+    return Response(
+        content=saved.image,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 @router.post("/campaigns/{campaign_id}/image", response_class=Response)
-def create_image(campaign_id: str) -> Response:
+def create_image(campaign_id: str, visitor_id: VisitorId) -> Response:
     """Draw and save the image. If there already is one, return it for free."""
-    saved = _find(campaign_id)
+    saved = _find(campaign_id, visitor_id)
     image = saved.image
     if image is None:
         try:
@@ -149,8 +173,9 @@ def create_image(campaign_id: str) -> Response:
     return Response(content=image, media_type="image/jpeg")
 
 
-def _find(campaign_id: str) -> db.SavedCampaign:
-    saved = db.get_campaign(campaign_id)
+def _find(campaign_id: str, visitor_id: str) -> db.SavedCampaign:
+    # Someone else's campaign gets the same answer as one that does not exist.
+    saved = db.get_campaign(campaign_id, owner_of(visitor_id))
     if not saved:
         raise HTTPException(status_code=404, detail=NOT_FOUND)
     return saved

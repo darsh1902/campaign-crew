@@ -2,7 +2,8 @@
 // Online, the website and the backend share one address, so it can stay empty.
 const API_URL =
   import.meta.env.VITE_API_URL ??
-  (import.meta.env.DEV ? 'http://localhost:8000' : '')
+  // The same host name as the page, or the browser holds back the cookie.
+  (import.meta.env.DEV ? `http://${window.location.hostname}:8000` : '')
 
 // Sends a request. Explains the problem if the backend cannot be reached.
 async function send(method, path, { body, signal } = {}) {
@@ -12,6 +13,8 @@ async function send(method, path, { body, signal } = {}) {
       headers: body ? { 'Content-Type': 'application/json' } : undefined,
       body: body && JSON.stringify(body),
       signal,
+      // Send the cookie that says whose campaigns these are.
+      credentials: 'include',
     })
   } catch (error) {
     if (signal?.aborted) throw error

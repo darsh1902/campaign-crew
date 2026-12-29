@@ -1,4 +1,3 @@
-import { ChevronDown } from 'lucide-react'
 import { AGENTS } from '../data/agents.js'
 import { VERDICTS } from '../data/verdicts.js'
 
@@ -23,8 +22,6 @@ const REVISION_STATUSES = {
   suggested: { label: 'Suggestion', color: 'bg-sand' },
 }
 
-const CARD = 'rounded-2xl border border-ink/15 bg-paper p-5 sm:p-6'
-
 function Tag({ label, color }) {
   return (
     <span
@@ -35,176 +32,167 @@ function Tag({ label, color }) {
   )
 }
 
-// One score. It opens to show the answers the score was worked out from.
-function Dimension({ dimension }) {
-  const { label, score, checks } = dimension
-
+function ScoreBar({ label, score }) {
   return (
-    <details className="group border-t border-ink/15 first:border-t-0">
-      <summary className="flex cursor-pointer list-none items-center gap-4 py-4 [&::-webkit-details-marker]:hidden">
-        <span className="min-w-0 grow">
-          <span className="flex justify-between gap-3">
-            <span className="font-semibold">{label}</span>
-            <span>{score === null ? 'Not scored' : `${score} / 100`}</span>
-          </span>
-          <span
-            aria-hidden="true"
-            className="mt-2 block h-2.5 overflow-hidden rounded-full bg-sand"
-          >
-            <span
-              className="block h-full rounded-full bg-forest"
-              style={{ width: `${score ?? 0}%` }}
-            />
-          </span>
-        </span>
-        <ChevronDown
-          className="size-5 shrink-0 transition-transform group-open:rotate-180"
-          aria-hidden="true"
+    <li>
+      <p className="flex justify-between gap-3">
+        <span>{label}</span>
+        <span className="font-semibold">{score ?? 'Not scored'}</span>
+      </p>
+      <span
+        aria-hidden="true"
+        className="mt-1 block h-2 overflow-hidden rounded-full bg-sand"
+      >
+        <span
+          className="block h-full rounded-full bg-forest"
+          style={{ width: `${score ?? 0}%` }}
         />
-      </summary>
-      <ul className="space-y-4 pb-5">
-        {checks.map((check) => (
-          <li key={check.question}>
-            <p>
-              {check.question} <strong>{RATINGS[check.rating]}</strong>
-            </p>
-            <p className="mt-0.5 text-muted">{check.reason}</p>
-          </li>
-        ))}
-      </ul>
-    </details>
+      </span>
+    </li>
+  )
+}
+
+// The answers the scores were worked out from.
+function Reasons({ dimensions }) {
+  return (
+    <div className="grid gap-x-8 gap-y-6 lg:grid-cols-2">
+      {dimensions.map(({ id, label, checks }) => (
+        <div key={id}>
+          <h3 className="font-semibold">{label}</h3>
+          <ul className="mt-2 space-y-3">
+            {checks.map((check) => (
+              <li key={check.question}>
+                <p>
+                  {check.question} <strong>{RATINGS[check.rating]}</strong>
+                </p>
+                <p className="text-muted">{check.reason}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
   )
 }
 
 function Revisions({ revisions, scoreHistory }) {
   return (
-    <section className={CARD}>
-      <h3 className="font-serif text-2xl font-medium">Revisions</h3>
-      <p className="mt-1 text-muted">
+    <div className="mt-6 border-t border-ink/15 pt-5">
+      <h3 className="font-semibold">Revisions</h3>
+      <p className="text-muted">
         {scoreHistory.length > 1
           ? `Score after each review: ${scoreHistory.join(' → ')}`
           : 'No work was sent back to the crew.'}
       </p>
-      {revisions.length > 0 && (
-        <ul className="mt-3 divide-y divide-ink/15">
-          {revisions.map((revision) => {
-            const agent = AGENTS.find(({ id }) => id === revision.target_agent)
-            return (
-              <li key={revision.id} className="py-4 last:pb-0">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-semibold">
-                    {agent.name}
-                    <span className="ml-2 text-sm font-normal text-muted">
-                      Review {revision.raised_in_review}
-                    </span>
-                  </p>
-                  <Tag {...REVISION_STATUSES[revision.status]} />
-                </div>
-                <p className="mt-2">{revision.reason}</p>
-                <p className="mt-1 text-muted">
-                  {revision.note
-                    ? `Result: ${revision.note}`
-                    : `Asked for: ${revision.instruction}`}
-                </p>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </section>
+      <ul className="mt-3 space-y-4">
+        {revisions.map((revision) => {
+          const agent = AGENTS.find(({ id }) => id === revision.target_agent)
+          return (
+            <li key={revision.id}>
+              <p className="flex flex-wrap items-center gap-2 font-semibold">
+                {agent.name}
+                <Tag {...REVISION_STATUSES[revision.status]} />
+              </p>
+              <p className="mt-1">{revision.reason}</p>
+              <p className="text-muted">
+                {revision.note
+                  ? `Result: ${revision.note}`
+                  : `Asked for: ${revision.instruction}`}
+              </p>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
   )
 }
 
 export default function ReviewCard({ review, revisions, scoreHistory }) {
-  const verdict = VERDICTS[review.verdict]
+  const { dimensions, strengths, weaknesses } = review
+  const missing = review.missing_information
 
   return (
-    <section aria-labelledby="review-title">
-      <h2 id="review-title" className="font-serif text-3xl font-medium">
-        The analyst’s review
-      </h2>
-
-      <div className="mt-4 grid items-start gap-4 lg:grid-cols-5">
-        <div className="rounded-2xl bg-forest p-6 text-cream lg:col-span-2">
-          <p>Campaign quality</p>
-          <p className="mt-1 font-serif text-7xl font-medium">
+    <section
+      aria-labelledby="review-title"
+      className="overflow-hidden rounded-2xl border border-ink/15 bg-paper"
+    >
+      <div className="flex flex-wrap items-center gap-x-8 gap-y-3 bg-forest p-5 text-cream sm:p-6">
+        <div>
+          <h2 id="review-title" className="font-semibold">
+            Campaign quality
+          </h2>
+          <p className="font-serif text-6xl font-medium">
             {review.overall_score}
             <span className="text-2xl"> / 100</span>
           </p>
-          <p className="mt-4 text-ink">
-            <Tag {...verdict} />
-          </p>
-          <p className="mt-4">{review.verdict_summary}</p>
-          <p className="mt-4 border-t border-cream/20 pt-4 text-sm">
-            This rates the quality of the work. It does not predict likes,
-            clicks or sales.
-          </p>
         </div>
-
-        <div className={`${CARD} py-2 sm:py-2 lg:col-span-3`}>
-          {review.dimensions.map((dimension) => (
-            <Dimension key={dimension.id} dimension={dimension} />
-          ))}
+        <div className="min-w-64 flex-1">
+          <p className="text-ink">
+            <Tag {...VERDICTS[review.verdict]} />
+          </p>
+          <p className="mt-2 text-lg">{review.verdict_summary}</p>
         </div>
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <section className={CARD}>
-          <h3 className="font-serif text-2xl font-medium">Strengths</h3>
-          <ul className="mt-3 list-disc space-y-2 pl-5 marker:text-forest">
-            {review.strengths.map((strength) => (
+      <div className="grid gap-x-8 gap-y-6 p-5 sm:p-6 lg:grid-cols-3">
+        <div>
+          <h3 className="font-semibold">Scores</h3>
+          <ul className="mt-2 space-y-3">
+            {dimensions.map(({ id, label, score }) => (
+              <ScoreBar key={id} label={label} score={score} />
+            ))}
+          </ul>
+        </div>
+
+        <div>
+          <h3 className="font-semibold">What works</h3>
+          <ul className="mt-2 list-disc space-y-2 pl-5 marker:text-forest">
+            {strengths.map((strength) => (
               <li key={strength}>{strength}</li>
             ))}
           </ul>
-        </section>
-
-        <section className={CARD}>
-          <h3 className="font-serif text-2xl font-medium">Weaknesses</h3>
-          {review.weaknesses.length === 0 && (
-            <p className="mt-3 text-muted">No real problems were found.</p>
-          )}
-          <ul className="mt-3 space-y-4">
-            {review.weaknesses.map((weakness) => (
-              <li key={weakness.problem + weakness.quote}>
-                <Tag {...SEVERITIES[weakness.severity]} />
-                <p className="mt-1.5">{weakness.problem}</p>
-                {weakness.quote && (
-                  <p className="mt-1 text-muted">“{weakness.quote}”</p>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className={CARD}>
-          <h3 className="font-serif text-2xl font-medium">Recommendations</h3>
-          {review.recommendations.length === 0 && (
-            <p className="mt-3 text-muted">Nothing else to do.</p>
-          )}
-          <ul className="mt-3 space-y-3">
-            {review.recommendations.map(({ action, reason }) => (
-              <li key={action}>
-                <p className="font-semibold">{action}</p>
-                <p className="text-muted">{reason}</p>
-              </li>
-            ))}
-          </ul>
-          {review.missing_information.length > 0 && (
+          {missing.length > 0 && (
             <>
-              <h4 className="mt-5 font-semibold">
-                Details that would help next time
-              </h4>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-muted">
-                {review.missing_information.map((item) => (
+              <h3 className="mt-5 font-semibold">What would help next time</h3>
+              <ul className="mt-1 space-y-2">
+                {missing.map((item) => (
                   <li key={item}>{item}</li>
                 ))}
               </ul>
             </>
           )}
-        </section>
+        </div>
 
-        <Revisions revisions={revisions} scoreHistory={scoreHistory} />
+        <div>
+          <h3 className="font-semibold">What to fix</h3>
+          {weaknesses.length === 0 && (
+            <p className="mt-2 text-muted">No real problems were found.</p>
+          )}
+          <ul className="mt-2 space-y-4">
+            {weaknesses.map(({ problem, fix, quote, severity }) => (
+              <li key={problem + quote}>
+                <Tag {...SEVERITIES[severity]} />
+                <p className="mt-1.5">{problem}</p>
+                {quote && <p className="text-muted">“{quote}”</p>}
+                {/* Campaigns saved before fixes were added do not have one. */}
+                {fix && <p className="mt-1">Fix: {fix}</p>}
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
+
+      <details className="mx-5 border-t border-ink/15 py-4 sm:mx-6">
+        <summary className="cursor-pointer font-semibold">
+          Why this score?
+        </summary>
+        <p className="mt-3 mb-5 text-muted">
+          This rates the quality of the work. It does not predict likes, clicks
+          or sales.
+        </p>
+        <Reasons dimensions={dimensions} />
+        <Revisions revisions={revisions} scoreHistory={scoreHistory} />
+      </details>
     </section>
   )
 }

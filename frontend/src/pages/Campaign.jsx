@@ -2,8 +2,7 @@ import AgentProgress from '../components/AgentProgress.jsx'
 import Button from '../components/Button.jsx'
 import CampaignForm from '../components/CampaignForm.jsx'
 import CompetitorCard from '../components/CompetitorCard.jsx'
-import PostCaptions from '../components/PostCaptions.jsx'
-import PostImage from '../components/PostImage.jsx'
+import PostCard from '../components/PostCard.jsx'
 import ReviewCard from '../components/ReviewCard.jsx'
 import StrategyCard from '../components/StrategyCard.jsx'
 
@@ -99,13 +98,13 @@ export default function Campaign({
           scoreHistory={campaign.score_history}
         />
       )}
-      <PostImage
+      <PostCard
+        post={campaign.post}
         image={image}
         productName={productName}
         canMake={Boolean(run.id)}
         onMake={onMakeImage}
       />
-      <PostCaptions post={campaign.post} />
       <StrategyCard strategy={campaign.strategy} />
       <CompetitorCard analysis={campaign.analysis} />
     </div>

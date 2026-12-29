@@ -39,10 +39,12 @@ class CampaignBrief(BaseModel):
 # --- Agent 1: Marketing Strategist ---
 
 
+# The word limits are in prompts/strategist.md. Campaigns saved before the
+# strategy was shortened have extra fields, so keep these names the same.
+
+
 class AudienceAnalysis(BaseModel):
     summary: Text
-    needs: list[Text] = Field(min_length=1)
-    pain_points: list[Text] = Field(min_length=1)
 
 
 class ChannelRecommendation(BaseModel):
@@ -51,9 +53,8 @@ class ChannelRecommendation(BaseModel):
 
 
 class StrategyPlan(BaseModel):
-    summary: Text
     steps: list[Text] = Field(
-        min_length=3, max_length=6, description="Actions in the order to do them."
+        min_length=3, max_length=3, description="Actions in the order to do them."
     )
 
 
@@ -62,14 +63,11 @@ class MarketingStrategy(BaseModel):
     audience_analysis: AudienceAnalysis
     unique_value_proposition: Text
     brand_positioning: Text
-    key_messages: list[Text] = Field(min_length=3, max_length=5)
+    key_messages: list[Text] = Field(min_length=3, max_length=3)
     recommended_channels: list[ChannelRecommendation] = Field(
-        min_length=1, max_length=5
+        min_length=1, max_length=3
     )
     marketing_strategy: StrategyPlan
-    assumptions: list[Text] = Field(
-        description="Guesses made because the brief did not say. Empty if none."
-    )
 
 
 # --- Agent 2: Competitor Researcher ---
@@ -104,26 +102,17 @@ class EvidencedPoint(BaseModel):
 class CompetitorProfile(BaseModel):
     name: Text = Field(description="Copied exactly from the brief or web facts.")
     summary: Text
-    positioning: Text
-    strengths: list[EvidencedPoint]
-    weaknesses: list[EvidencedPoint]
-
-
-class CompetitiveView(BaseModel):
-    summary: Text
-    points: list[EvidencedPoint]
+    strengths: list[EvidencedPoint] = Field(max_length=1)
+    weaknesses: list[EvidencedPoint] = Field(max_length=1)
 
 
 class CompetitorFindings(BaseModel):
-    """What the AI returns."""
+    """What the AI returns. The word limits are in prompts/competitor.md."""
 
-    competitors: list[CompetitorProfile]
-    positioning_comparison: Text
-    optimistic_view: CompetitiveView
-    pessimistic_view: CompetitiveView
+    competitors: list[CompetitorProfile] = Field(max_length=3)
     balanced_takeaway: Text
-    differentiation_opportunities: list[EvidencedPoint]
-    information_gaps: list[Text]
+    differentiation_opportunities: list[EvidencedPoint] = Field(max_length=2)
+    information_gaps: list[Text] = Field(max_length=1)
 
 
 class CompetitorAnalysis(BaseModel):
@@ -146,7 +135,7 @@ class Caption(BaseModel):
     hook: Text = Field(description="The first line.")
     body: Text = Field(description="The middle, without the hook or call to action.")
     call_to_action: Text
-    hashtags: list[Text] = Field(min_length=3, max_length=5)
+    hashtags: list[Text] = Field(min_length=3, max_length=3)
     x_post: str = Field(
         description="A complete, shorter version for X. 240 characters at most."
     )
@@ -154,7 +143,7 @@ class Caption(BaseModel):
 
 class InstagramPost(BaseModel):
     image_description: Text = Field(description="Instructions for the image AI.")
-    captions: list[Caption] = Field(min_length=3, max_length=5)
+    captions: list[Caption] = Field(min_length=3, max_length=3)
 
 
 # --- Agent 4: Marketing Analyst ---
@@ -166,7 +155,7 @@ Rating = Literal["met", "partly_met", "not_met", "cannot_judge"]
 class Check(BaseModel):
     """The answer to one scoring question."""
 
-    reason: Text = Field(description="One or two sentences, naming what you saw.")
+    reason: Text = Field(description="One short sentence, naming what you saw.")
     rating: Rating
 
 
@@ -253,15 +242,11 @@ class Scorecard(BaseModel):
 
 class Weakness(BaseModel):
     problem: Text
+    fix: Text
     quote: str = Field(
         description="The exact words with the problem. Empty if something is missing."
     )
     severity: Literal["high", "medium", "low"]
-
-
-class Recommendation(BaseModel):
-    action: Text
-    reason: Text
 
 
 class RevisionRequest(BaseModel):
@@ -283,10 +268,9 @@ class ReviewFindings(BaseModel):
         description="One entry for each earlier request. Empty in a first review."
     )
     scorecard: Scorecard
-    strengths: list[Text] = Field(min_length=1, max_length=5)
-    weaknesses: list[Weakness] = Field(max_length=6)
-    missing_information: list[Text] = Field(max_length=5)
-    recommendations: list[Recommendation] = Field(max_length=5)
+    strengths: list[Text] = Field(min_length=1, max_length=2)
+    weaknesses: list[Weakness] = Field(max_length=3)
+    missing_information: list[Text] = Field(max_length=1)
     revision_requests: list[RevisionRequest] = Field(max_length=3)
     verdict_summary: Text
 
@@ -315,7 +299,6 @@ class CampaignReview(BaseModel):
     strengths: list[str]
     weaknesses: list[Weakness]
     missing_information: list[str]
-    recommendations: list[Recommendation]
     revision_requests: list[RevisionRequest]
     previous_requests: list[RequestOutcome]
     removed_claims: int = 0
@@ -362,6 +345,7 @@ class CampaignSummary(BaseModel):
     product_name: str
     score: int | None
     verdict: str | None
+    expires_at: datetime | None = Field(description="None if it is kept forever.")
 
 
 class CampaignDetails(BaseModel):
