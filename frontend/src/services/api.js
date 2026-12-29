@@ -4,28 +4,12 @@ const API_URL =
   import.meta.env.VITE_API_URL ??
   (import.meta.env.DEV ? 'http://localhost:8000' : '')
 
-// Kept until the browser tab is closed.
-const PASSWORD_KEY = 'campaign-crew-password'
-
-export function setPassword(password) {
-  sessionStorage.setItem(PASSWORD_KEY, password)
-}
-
-const CONNECTION_LOST =
-  'The connection was lost before the campaign was finished. Please try again.'
-
 // Sends a request. Explains the problem if the backend cannot be reached.
 async function send(method, path, { body, signal } = {}) {
-  const headers = {}
-  const password = sessionStorage.getItem(PASSWORD_KEY)
-  // Encoded, because a header cannot hold every character.
-  if (password) headers.Authorization = `Bearer ${encodeURIComponent(password)}`
-  if (body) headers['Content-Type'] = 'application/json'
-
   try {
     return await fetch(`${API_URL}${path}`, {
       method,
-      headers,
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
       body: body && JSON.stringify(body),
       signal,
     })
@@ -38,7 +22,7 @@ async function send(method, path, { body, signal } = {}) {
 }
 
 // These answers come with a reason that is written for the user.
-const STATUSES_WITH_A_REASON = [401, 404, 429, 502, 503]
+const STATUSES_WITH_A_REASON = [403, 404, 429, 502]
 
 // Like send(), but any answer other than success becomes an error.
 async function sendAndCheck(method, path, options) {
@@ -53,17 +37,6 @@ async function sendAndCheck(method, path, options) {
   )
   error.status = response.status
   throw error
-}
-
-// True if the app is open to us, false if it needs a (different) password.
-export async function checkPassword() {
-  try {
-    await sendAndCheck('GET', '/api/session')
-    return true
-  } catch (error) {
-    if (error.status === 401) return false
-    throw error
-  }
 }
 
 export async function listCampaigns(signal) {

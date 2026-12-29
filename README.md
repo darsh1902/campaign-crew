@@ -76,22 +76,20 @@ These go in `backend/.env` on your computer, or in the host's settings online.
 | `OPENAI_API_KEY` | Yes | Your key. Never commit it. |
 | `OPENAI_MODEL` | Yes | The model for text |
 | `OPENAI_IMAGE_MODEL` | Yes | The model for images |
-| `APP_PASSWORD` | Online | The shared password. Online, the app stays locked without it. |
 | `DATABASE_URL` | Online | The PostgreSQL address |
-| `DAILY_CAMPAIGN_LIMIT` | No | Campaigns in 24 hours. The default is 10. |
+| `DAILY_CAMPAIGN_LIMIT` | No | Campaigns in 24 hours. The default is 10 on your computer and 5 online. |
 
 ## API
 
-All routes except health need the password when one is set, as `Authorization: Bearer <password>`, with special characters URL-encoded. While the backend runs, http://localhost:8000/docs shows the full documentation.
+The live site is a public demo without accounts, so everyone sees the same campaigns. While the backend runs, http://localhost:8000/docs shows the full documentation.
 
 | Route | What it does |
 |---|---|
 | `GET /api/health` | Shows that the backend is running |
-| `GET /api/session` | Checks the password |
 | `POST /api/campaigns/generate` | Runs the agents. Sends progress and then the result, one JSON object per line |
 | `GET /api/campaigns` | Lists saved campaigns |
 | `GET /api/campaigns/{id}` | Opens one campaign |
-| `DELETE /api/campaigns/{id}` | Deletes one campaign and its image |
+| `DELETE /api/campaigns/{id}` | Deletes one campaign and its image. Not allowed online |
 | `POST /api/campaigns/{id}/image` | Creates the image, or returns the saved one |
 | `GET /api/campaigns/{id}/image` | Returns the saved image |
 
@@ -120,4 +118,4 @@ To be added.
 
 - Reels and YouTube scripts, LinkedIn posts and ad concepts, each made on request
 - Product photo upload, so that images show the real product
-- User accounts instead of one shared password
+- User accounts, so that campaigns are private

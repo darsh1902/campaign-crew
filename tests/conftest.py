@@ -13,7 +13,6 @@ def test_database(monkeypatch):
     )
     monkeypatch.setattr(db, "engine", engine)
     # Settings in your own .env must not change the tests.
-    for name in ("APP_PASSWORD", "DAILY_CAMPAIGN_LIMIT", "VERCEL"):
-        monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("DAILY_CAMPAIGN_LIMIT", raising=False)
     monkeypatch.setattr(db, "IS_SQLITE", True)
     db.create_tables()

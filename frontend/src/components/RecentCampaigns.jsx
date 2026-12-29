@@ -4,6 +4,9 @@ import { VERDICTS } from '../data/verdicts.js'
 import { deleteCampaign, listCampaigns } from '../services/api.js'
 import Button from './Button.jsx'
 
+// The live site has no accounts, so the backend refuses to delete there.
+const CAN_DELETE = import.meta.env.DEV
+
 const SMALL = 'px-4 py-2 text-sm'
 
 function formatDate(text) {
@@ -77,14 +80,16 @@ function CampaignRow({ campaign, canOpen, onOpen, onDeleted }) {
           >
             Open
           </Button>
-          <Button
-            variant="secondary"
-            className="px-3 py-2"
-            aria-label={`Delete ${name}`}
-            onClick={() => setIsConfirming(true)}
-          >
-            <Trash2 className="size-4" aria-hidden="true" />
-          </Button>
+          {CAN_DELETE && (
+            <Button
+              variant="secondary"
+              className="px-3 py-2"
+              aria-label={`Delete ${name}`}
+              onClick={() => setIsConfirming(true)}
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+            </Button>
+          )}
         </div>
       )}
     </li>
@@ -108,6 +113,11 @@ export default function RecentCampaigns({ isRunning, onOpen }) {
   return (
     <section className="flex flex-col rounded-2xl border border-ink/15 bg-paper p-6 lg:col-span-2">
       <h2 className="font-serif text-2xl font-medium">Recent campaigns</h2>
+      {!CAN_DELETE && (
+        <p className="mt-1 text-sm text-muted">
+          This is a public demo. Everyone can see the campaigns made here.
+        </p>
+      )}
 
       {error && (
         <p role="alert" className="mt-4">

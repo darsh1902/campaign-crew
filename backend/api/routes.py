@@ -6,14 +6,13 @@ import os
 from collections.abc import Iterator
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
 
 import db
 from agents.content_creator import create_post_image
-from auth import check_password
 from graph import run_campaign
 from llm import LLMError
 from schemas.campaign import (
@@ -25,11 +24,10 @@ from schemas.campaign import (
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_DAILY_LIMIT = 10
+# The live site is open to everyone, and every campaign costs money.
+DEFAULT_DAILY_LIMIT = 10 if db.IS_SQLITE else 5
 
-public_router = APIRouter(prefix="/api")
-# Every route on this one needs the password.
-router = APIRouter(prefix="/api", dependencies=[Depends(check_password)])
+router = APIRouter(prefix="/api")
 
 NOT_FOUND = "This campaign no longer exists."
 NOT_SAVED = (
@@ -42,15 +40,10 @@ class HealthResponse(BaseModel):
     status: Literal["ok"]
 
 
-@public_router.get("/health")
+@router.get("/health")
 def get_health() -> HealthResponse:
     """Tell the caller that the backend is running."""
     return HealthResponse(status="ok")
-
-
-@router.get("/session", status_code=204)
-def check_session() -> None:
-    """The website calls this to find out if its password is right."""
 
 
 @router.post("/campaigns/generate")
@@ -125,6 +118,11 @@ def open_campaign(campaign_id: str) -> CampaignDetails:
 @router.delete("/campaigns/{campaign_id}", status_code=204)
 def delete_campaign(campaign_id: str) -> None:
     """Delete a campaign and its image. This cannot be undone."""
+    # Online there are no accounts, so anyone could delete other people's work.
+    if not db.IS_SQLITE:
+        raise HTTPException(
+            status_code=403, detail="Campaigns cannot be deleted on the live site."
+        )
     if not db.delete_campaign(campaign_id):
         raise HTTPException(status_code=404, detail=NOT_FOUND)
 

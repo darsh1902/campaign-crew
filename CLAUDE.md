@@ -428,8 +428,8 @@ OPENAI_API_KEY=your_openai_api_key
 OPENAI_MODEL=your_supported_model_name
 OPENAI_IMAGE_MODEL=your_supported_image_model_name
 
-Online only (Vercel settings): APP_PASSWORD, DATABASE_URL and optionally DAILY_CAMPAIGN_LIMIT.
-Every route except health needs the password. A campaign must finish within Vercel's 300 seconds.
+Online only (Vercel settings): DATABASE_URL and optionally DAILY_CAMPAIGN_LIMIT.
+The live site is a public demo without a password: 5 campaigns in 24 hours, and nothing can be deleted. A campaign must finish within Vercel's 300 seconds.
 
 Requirements:
 

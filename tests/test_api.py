@@ -131,55 +131,12 @@ def test_no_image_is_made_for_an_unknown_campaign(fake_image):
     fake_image.assert_not_called()
 
 
-# --- Password ---
-
-PRIVATE_ROUTES = [
-    ("GET", "/api/session"),
-    ("POST", "/api/campaigns/generate"),
-    ("GET", "/api/campaigns"),
-    ("GET", "/api/campaigns/1"),
-    ("DELETE", "/api/campaigns/1"),
-    ("GET", "/api/campaigns/1/image"),
-    ("POST", "/api/campaigns/1/image"),
-]
-
-
-@pytest.mark.parametrize(("method", "path"), PRIVATE_ROUTES)
-@pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer wrong"}])
-def test_every_private_route_needs_the_password(monkeypatch, method, path, headers):
-    monkeypatch.setenv("APP_PASSWORD", "correct horse")
-
-    assert client.request(method, path, headers=headers).status_code == 401
-
-
-def test_no_route_was_forgotten_in_the_password_test():
-    paths = {
-        (method.upper(), path.replace("{campaign_id}", "1"))
-        for path, methods in app.openapi()["paths"].items()
-        for method in methods
-    }
-
-    assert paths == {*PRIVATE_ROUTES, ("GET", "/api/health")}
-
-
-def test_the_right_password_is_accepted(monkeypatch):
-    monkeypatch.setenv("APP_PASSWORD", "grün & 100%")
-    headers = {"Authorization": "Bearer gr%C3%BCn%20%26%20100%25"}
-
-    assert client.get("/api/session", headers=headers).status_code == 204
-    assert client.get("/api/health").status_code == 200
-
-
-def test_the_app_is_locked_online_without_a_password(monkeypatch):
-    monkeypatch.setenv("VERCEL", "1")
-
-    assert client.get("/api/campaigns").status_code == 503
-
-
-def test_the_app_is_locked_with_an_online_database_and_no_password(monkeypatch):
+def test_nothing_can_be_deleted_online(monkeypatch):
     monkeypatch.setattr(db, "IS_SQLITE", False)
+    url = f"/api/campaigns/{db.save_campaign(BRIEF, RESULT)}"
 
-    assert client.get("/api/campaigns").status_code == 503
+    assert client.delete(url).status_code == 403
+    assert client.get(url).status_code == 200
 
 
 # --- Daily limit ---
