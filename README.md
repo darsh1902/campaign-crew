@@ -111,10 +111,6 @@ backend/.venv/bin/python -m pytest
 
 The tests replace the AI with fake answers, so they are free and need no key.
 
-## Screenshots
-
-To be added.
-
 ## Future improvements
 
 - **User authentication:** sign-in with Google (OAuth 2.0), team workspaces and role-based access, so campaigns follow users to any device.
