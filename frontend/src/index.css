@@ -1,0 +1,52 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/figtree';
+@import '@fontsource-variable/eb-garamond';
+
+/* Theme values. Each one becomes a Tailwind class: --color-forest gives
+   bg-forest, text-forest and border-forest. */
+@theme {
+  --color-cream: #ffffeb;
+  --color-sand: #e4e4d0;
+  --color-shell: #f5f5dc;
+  --color-paper: #fffdf9;
+  --color-ink: #1a1a1a;
+  --color-muted: #5c5c56;
+  --color-forest: #034f46;
+  --color-lavender: #f0d7ff;
+  --color-amber: #ffa946;
+  --color-coral: #ff6c4c;
+  --color-danger: #a62a12;
+
+  --font-sans: 'Figtree Variable', Arial, sans-serif;
+  --font-serif: 'EB Garamond Variable', Georgia, serif;
+
+  /* Slow "breathing" used by the agent that is working. */
+  --animate-breathe: breathe 4s ease-in-out infinite;
+
+  @keyframes breathe {
+    0%,
+    100% {
+      opacity: 0.35;
+      transform: scale(0.98);
+    }
+    50% {
+      opacity: 1;
+      transform: scale(1.03);
+    }
+  }
+}
+
+@layer base {
+  body {
+    @apply bg-shell font-sans text-ink antialiased;
+  }
+
+  button {
+    @apply cursor-pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-forest);
+    outline-offset: 2px;
+  }
+}

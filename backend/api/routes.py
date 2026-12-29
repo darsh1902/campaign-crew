@@ -1,0 +1,158 @@
+"""API routes. Each function here answers one URL."""
+
+import json
+import logging
+import os
+from collections.abc import Iterator
+from typing import Any, Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel
+from sqlalchemy.exc import SQLAlchemyError
+
+import db
+from agents.content_creator import create_post_image
+from auth import check_password
+from graph import run_campaign
+from llm import LLMError
+from schemas.campaign import (
+    CampaignBrief,
+    CampaignDetails,
+    CampaignResult,
+    CampaignSummary,
+)
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_DAILY_LIMIT = 10
+
+public_router = APIRouter(prefix="/api")
+# Every route on this one needs the password.
+router = APIRouter(prefix="/api", dependencies=[Depends(check_password)])
+
+NOT_FOUND = "This campaign no longer exists."
+NOT_SAVED = (
+    "This campaign could not be saved, so copy what you need before you leave "
+    "this page."
+)
+
+
+class HealthResponse(BaseModel):
+    status: Literal["ok"]
+
+
+@public_router.get("/health")
+def get_health() -> HealthResponse:
+    """Tell the caller that the backend is running."""
+    return HealthResponse(status="ok")
+
+
+@router.get("/session", status_code=204)
+def check_session() -> None:
+    """The website calls this to find out if its password is right."""
+
+
+@router.post("/campaigns/generate")
+def generate_campaign(brief: CampaignBrief) -> StreamingResponse:
+    """Run the four agents. Sends one line of JSON each time something happens.
+
+    {"type": "progress", "agent": "strategist", "round": 0}
+    {"type": "result", "id": "...", "campaign": {...}}
+    {"type": "error", "message": "..."}
+
+    Round 0 is the first run. Rounds 1 and 2 are revisions.
+    """
+    limit = int(os.getenv("DAILY_CAMPAIGN_LIMIT", "").strip() or DEFAULT_DAILY_LIMIT)
+    if not db.try_to_start(limit):
+        raise HTTPException(
+            status_code=429,
+            detail=f"The limit of {limit} campaigns in 24 hours has been reached. "
+            "Please try again later.",
+        )
+    return StreamingResponse(_events(brief), media_type="application/x-ndjson")
+
+
+def _events(brief: CampaignBrief) -> Iterator[str]:
+    # The reply has already started, so errors are sent as a line too.
+    try:
+        for update in run_campaign(brief):
+            if isinstance(update, CampaignResult):
+                campaign_id = _save(brief, update)
+                yield _line(
+                    type="result", id=campaign_id, campaign=update.model_dump()
+                )
+            else:
+                yield _line(type="progress", **update)
+    except LLMError as error:
+        yield _line(type="error", message=str(error))
+    except Exception:
+        logger.exception("The campaign run stopped unexpectedly")
+        yield _line(type="error", message="Something went wrong. Please try again.")
+
+
+def _save(brief: CampaignBrief, result: CampaignResult) -> str | None:
+    """A database problem must not hide a campaign that is already paid for."""
+    try:
+        return db.save_campaign(brief, result)
+    except SQLAlchemyError:
+        logger.exception("The campaign could not be saved")
+        result.notice = f"{result.notice} {NOT_SAVED}".strip()
+        return None
+
+
+def _line(**event: Any) -> str:
+    return json.dumps(event, ensure_ascii=False) + "\n"
+
+
+@router.get("/campaigns")
+def list_campaigns() -> list[CampaignSummary]:
+    """The saved campaigns, newest first."""
+    return db.list_campaigns()
+
+
+@router.get("/campaigns/{campaign_id}")
+def open_campaign(campaign_id: str) -> CampaignDetails:
+    saved = _find(campaign_id)
+    return CampaignDetails(
+        id=saved.id,
+        brief=saved.brief,
+        campaign=saved.result,
+        has_image=saved.image is not None,
+    )
+
+
+@router.delete("/campaigns/{campaign_id}", status_code=204)
+def delete_campaign(campaign_id: str) -> None:
+    """Delete a campaign and its image. This cannot be undone."""
+    if not db.delete_campaign(campaign_id):
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+
+
+@router.get("/campaigns/{campaign_id}/image", response_class=Response)
+def get_image(campaign_id: str) -> Response:
+    saved = _find(campaign_id)
+    if saved.image is None:
+        raise HTTPException(status_code=404, detail="This campaign has no image yet.")
+    return Response(content=saved.image, media_type="image/jpeg")
+
+
+@router.post("/campaigns/{campaign_id}/image", response_class=Response)
+def create_image(campaign_id: str) -> Response:
+    """Draw and save the image. If there already is one, return it for free."""
+    saved = _find(campaign_id)
+    image = saved.image
+    if image is None:
+        try:
+            image = create_post_image(saved.result["post"]["image_description"])
+        except LLMError as error:
+            raise HTTPException(status_code=502, detail=str(error)) from error
+        db.save_image(campaign_id, image)
+    return Response(content=image, media_type="image/jpeg")
+
+
+def _find(campaign_id: str) -> db.SavedCampaign:
+    saved = db.get_campaign(campaign_id)
+    if not saved:
+        raise HTTPException(status_code=404, detail=NOT_FOUND)
+    return saved

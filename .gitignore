@@ -1,0 +1,26 @@
+# Secrets: never commit real keys
+.env
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Images made by backend/check_image.py
+backend/check_image*.jpg
+
+# Local database
+*.db
+
+# Node
+node_modules/
+dist/
+
+# Vercel
+.vercel/
+
+# System
+.DS_Store
