@@ -19,7 +19,7 @@ flowchart TD
     S --> R[2. Researcher<br/>finds competitors]
     R --> C[3. Creator<br/>writes the post]
     C --> A[4. Analyst<br/>reviews the work]
-    A --> Done([Finished campaign])
+    A --> Done([Campaign])
     A -. weak work goes back .-> S
 ```
 
