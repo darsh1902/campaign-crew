@@ -13,11 +13,12 @@ A single AI prompt can write a caption, but it can also invent facts, ignore com
 ## How it works
 
 ```mermaid
+%%{init: {"themeVariables": {"fontFamily": "Arial, sans-serif"}}}%%
 flowchart TD
-    You([Your product]) --> S[1. Strategist<br/>&nbsp;makes the plan&nbsp;]
-    S --> R[2. Researcher<br/>&nbsp;finds competitors&nbsp;]
-    R --> C[3. Creator<br/>&nbsp;writes the post&nbsp;]
-    C --> A[4. Analyst<br/>&nbsp;reviews the work&nbsp;]
+    You([Your product]) --> S[1. Strategist<br/>makes the plan]
+    S --> R[2. Researcher<br/>finds competitors]
+    R --> C[3. Creator<br/>writes the post]
+    C --> A[4. Analyst<br/>reviews the work]
     A --> Done([Finished campaign])
     A -. weak work goes back .-> S
 ```
